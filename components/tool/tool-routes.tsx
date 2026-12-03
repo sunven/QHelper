@@ -14,6 +14,11 @@ const AutoRefreshTool = lazy(() =>
     default: module.AutoRefreshTool,
   })),
 )
+const AjaxInterceptorTool = lazy(() =>
+  import('@/components/tool/ajax-interceptor').then((module) => ({
+    default: module.AjaxInterceptorTool,
+  })),
+)
 const UUIDGenerator = lazy(() =>
   import('@/components/tool/uuid').then((module) => ({
     default: module.UUIDGenerator,
@@ -47,6 +52,7 @@ const ClearSiteDataTool = lazy(() =>
 
 const toolComponentsByToolId: Record<OrdinaryToolId, ComponentType> = {
   'auto-refresh': AutoRefreshTool,
+  'ajax-interceptor': AjaxInterceptorTool,
   uuid: UUIDGenerator,
   password: PasswordGenerator,
   'aes-gcm': AesGcmTool,

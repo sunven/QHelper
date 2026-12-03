@@ -91,7 +91,7 @@ describe('tool-catalog', () => {
     for (const id of ['cron', 'csv2json', 'yaml', 'toml', 'jsonschema']) {
       expectToolAbsent(id)
     }
-    expect(ORDINARY_TOOL_IDS).toHaveLength(7)
+    expect(ORDINARY_TOOL_IDS).toHaveLength(8)
     expect(
       TOOL_CATEGORIES.map((category) => String(category.key)),
     ).not.toContain('encoding')

@@ -1,6 +1,7 @@
 import { GearSixIcon, WrenchIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import ReactDOM from 'react-dom/client'
+import { AjaxInterceptorPanel } from '@/components/AjaxInterceptorPanel'
 import { AutoRefreshPanel } from '@/components/AutoRefreshPanel'
 import { ToolDiscovery } from '@/components/ToolDiscovery'
 import { getToolIcon } from '@/components/tool-icons'
@@ -98,6 +99,8 @@ function App() {
       </header>
 
       <AutoRefreshPanel />
+
+      <AjaxInterceptorPanel />
 
       <ToolDiscovery
         surface="popup"

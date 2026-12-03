@@ -1,4 +1,5 @@
 import { createAutoRefreshController } from '@/lib/auto-refresh/background'
+import { createAjaxInterceptorController } from '@/lib/ajax-interceptor/background'
 import { handleDictionaryFetchMessage } from '@/lib/dictionary/background'
 import {
   COPY_PAGE_TITLE_MENU_ID,
@@ -23,12 +24,14 @@ import type {
 export default defineBackground(() => {
   const panelProtocol = createWebSummaryPanelProtocol()
   const autoRefresh = createAutoRefreshController()
+  const ajaxInterceptor = createAjaxInterceptorController()
 
   chrome.windows.onRemoved.addListener((windowId) => {
     void clearWindowConversation(windowId).catch(console.error)
   })
 
   void autoRefresh.initialize()
+  void ajaxInterceptor.reconcile()
 
   chrome.alarms.onAlarm.addListener((alarm) => {
     void autoRefresh.handleAlarm(alarm)
@@ -58,10 +61,12 @@ export default defineBackground(() => {
   chrome.runtime.onInstalled.addListener(() => {
     syncContextMenus()
     void autoRefresh.reconcile()
+    void ajaxInterceptor.reconcile()
   })
   chrome.runtime.onStartup.addListener(() => {
     syncContextMenus()
     void autoRefresh.reconcile()
+    void ajaxInterceptor.reconcile()
   })
   chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === COPY_PAGE_TITLE_MENU_ID) {
@@ -84,6 +89,10 @@ export default defineBackground(() => {
   chrome.runtime.onMessage.addListener(
     (message: unknown, sender, sendResponse) => {
       if (autoRefresh.handleMessage(message, sender, sendResponse)) {
+        return true
+      }
+
+      if (ajaxInterceptor.handleMessage(message, sender, sendResponse)) {
         return true
       }
 

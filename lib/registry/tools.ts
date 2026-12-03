@@ -17,6 +17,24 @@ export const tools = [
     description: '按固定间隔自动刷新指定网页',
   },
 
+  {
+    id: 'ajax-interceptor',
+    keywords: [
+      'ajax',
+      'xhr',
+      'fetch',
+      'mock',
+      '接口拦截',
+      '请求拦截',
+      '响应模拟',
+      '接口调试',
+    ],
+    name: '接口拦截',
+    category: ToolCategory.COMMON,
+    icon: 'Plugs',
+    description: '按规则改写页面请求或模拟响应，便于调试与 Mock 数据',
+  },
+
   // ===== 其他工具 =====
   {
     id: 'downloads',
