@@ -112,6 +112,7 @@ describe('useToolSettingControl', () => {
     const definition: SettingDefinition<Settings> = {
       key: 'race-setting',
       defaults: { enabled: false, note: '' },
+      area: 'sync',
       get: async () => ({ enabled: false, note: '' }),
       set: (next) =>
         new Promise((resolve) => {

@@ -79,14 +79,24 @@ describe('sidepanel/App', () => {
       id,
     }))
     const stored: Record<string, unknown> = {}
-    vi.mocked(chrome.storage.session.get).mockImplementation(async (key) => ({
-      [String(key)]: stored[String(key)],
-    }))
+    vi.mocked(chrome.storage.session.get).mockImplementation(async (keys) => {
+      const list = Array.isArray(keys) ? keys : [String(keys)]
+      const result: Record<string, unknown> = {}
+      for (const key of list) {
+        if (key in stored) {
+          result[key] = structuredClone(stored[key])
+        }
+      }
+      return result
+    })
     vi.mocked(chrome.storage.session.set).mockImplementation(async (items) => {
       Object.assign(stored, structuredClone(items))
     })
-    vi.mocked(chrome.storage.session.remove).mockImplementation(async (key) => {
-      delete stored[String(key)]
+    vi.mocked(chrome.storage.session.remove).mockImplementation(async (keys) => {
+      const list = Array.isArray(keys) ? keys : [String(keys)]
+      for (const key of list) {
+        delete stored[key]
+      }
     })
     usePersistedValue.mockReturnValue({
       value: {
@@ -267,10 +277,12 @@ describe('sidepanel/App', () => {
     fireEvent.click(screen.getByTestId('web-summary-fetch-models'))
 
     expect(await screen.findByText('gpt-4.1')).toBeVisible()
-    expect(fetchWebSummaryModels).toHaveBeenCalledWith({
-      endpoint: 'https://example.com/v1/chat/completions',
-      apiKey: 'secret',
-    })
+    expect(fetchWebSummaryModels).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: 'https://example.com/v1/chat/completions',
+        apiKey: 'secret',
+      }),
+    )
 
     fireEvent.click(screen.getByText('gpt-4.1'))
 

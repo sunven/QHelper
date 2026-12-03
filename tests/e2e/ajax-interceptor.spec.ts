@@ -35,6 +35,13 @@ const PAGE_HTML = `<!doctype html>
         }
         xhr.send()
       }
+      window.runSyncXhr = function runSyncXhr() {
+        const xhr = new XMLHttpRequest()
+        xhr.open('GET', '/api/data?via=sync', false)
+        xhr.send()
+        window.results.syncXhr = { status: xhr.status, body: xhr.responseText }
+        render()
+      }
     </script>
   </body>
 </html>`
@@ -139,16 +146,48 @@ test('mocks XHR and fetch responses, then lets requests through after site pause
             createdAt: 1,
             updatedAt: 1,
           },
+          {
+            id: 'xhr-sync-direct',
+            name: 'xhr 同步直返',
+            enabled: true,
+            match: {
+              url: '*/api/data*via=sync*',
+              mode: 'wildcard',
+              methods: ['GET'],
+            },
+            requestOverride: {
+              enabled: false,
+              url: '',
+              headers: [],
+              body: null,
+            },
+            responseMock: {
+              enabled: true,
+              mode: 'direct',
+              status: 203,
+              headers: [],
+              body: '{"source":"mock-sync"}',
+            },
+            createdAt: 1,
+            updatedAt: 1,
+          },
         ],
       },
     )
 
-    const enableResponse = await toolPage.evaluate(async () => {
-      return (await chrome.runtime.sendMessage({
+    const enableResponse = await toolPage.evaluate(async (siteOrigin) => {
+      const master = (await chrome.runtime.sendMessage({
         type: 'AJAX_INTERCEPTOR_SET_ENABLED',
         enabled: true,
       })) as { ok: boolean; error?: string }
-    })
+      if (!master.ok) return master
+
+      return (await chrome.runtime.sendMessage({
+        type: 'AJAX_INTERCEPTOR_SET_SITE_ENABLED',
+        origin: siteOrigin,
+        enabled: true,
+      })) as { ok: boolean; error?: string }
+    }, origin)
     expect(enableResponse.ok).toBe(true)
 
     const page = await context.newPage()
@@ -194,10 +233,31 @@ test('mocks XHR and fetch responses, then lets requests through after site pause
 
     expect(apiRequests).toBe(1)
 
+    await page.evaluate(() => {
+      ;(window as unknown as { runSyncXhr: () => void }).runSyncXhr()
+    })
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (
+                window as Window & {
+                  results?: { syncXhr?: { status: number; body: string } }
+                }
+              ).results?.syncXhr,
+          ),
+        { timeout: 10_000 },
+      )
+      .toEqual({ status: 203, body: '{"source":"mock-sync"}' })
+
+    expect(apiRequests).toBe(1)
+
     const pauseResponse = await toolPage.evaluate(async (siteOrigin) => {
       return (await chrome.runtime.sendMessage({
-        type: 'AJAX_INTERCEPTOR_PAUSE_SITE',
+        type: 'AJAX_INTERCEPTOR_SET_SITE_ENABLED',
         origin: siteOrigin,
+        enabled: false,
       })) as { ok: boolean; error?: string }
     }, origin)
     expect(pauseResponse.ok).toBe(true)

@@ -5,12 +5,12 @@ import type {
 } from '@/types/ajax-interceptor'
 import {
   applyInterceptionEnabled,
-  applySitePause,
+  applySiteEnabled,
   syncInterceptionRegistration,
 } from './registration'
 import {
+  getEnabledSites,
   getInterceptionEnabled,
-  getPausedSites,
   normalizeSiteOrigin,
 } from './state'
 
@@ -23,12 +23,12 @@ function fail(error: unknown): AjaxInterceptorResponse<never> {
 }
 
 async function getState(): Promise<AjaxInterceptorState> {
-  const [enabled, pausedSites] = await Promise.all([
+  const [enabled, enabledSites] = await Promise.all([
     getInterceptionEnabled(),
-    getPausedSites(),
+    getEnabledSites(),
   ])
 
-  return { enabled, pausedSites }
+  return { enabled, enabledSites }
 }
 
 export type AjaxInterceptorController = {
@@ -74,19 +74,17 @@ export function createAjaxInterceptorController(): AjaxInterceptorController {
         return true
       }
 
-      if (
-        type === 'AJAX_INTERCEPTOR_PAUSE_SITE' ||
-        type === 'AJAX_INTERCEPTOR_RESUME_SITE'
-      ) {
+      if (type === 'AJAX_INTERCEPTOR_SET_SITE_ENABLED') {
         const origin = normalizeSiteOrigin(
           (message as { origin?: unknown }).origin,
         )
-        if (!origin) {
-          sendResponse(fail(new Error('无效的站点地址')))
+        const enabled = (message as { enabled?: unknown }).enabled
+        if (!origin || typeof enabled !== 'boolean') {
+          sendResponse(fail(new Error('参数无效')))
           return false
         }
 
-        void applySitePause(origin, type === 'AJAX_INTERCEPTOR_PAUSE_SITE')
+        void applySiteEnabled(origin, enabled)
           .then(() => getState())
           .then((state) => sendResponse(ok(state)))
           .catch((error) => sendResponse(fail(error)))

@@ -10,6 +10,9 @@ export const INACTIVE_WARNING_MESSAGE = 'QHELPER_INACTIVE_WARNING'
 
 const CACHE_KEY_PREFIX = 'github_inactive_warning_'
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+// Negative entries stop repeated API calls after a 403/rate-limit or outage
+// while letting the feature recover soon after the limit resets.
+const FAILURE_CACHE_TTL_MS = 10 * 60 * 1000
 
 export interface InactiveWarningMessage {
   type: typeof INACTIVE_WARNING_MESSAGE
@@ -27,6 +30,7 @@ export interface InactiveWarningCacheEntry {
   archived: boolean
   lastCommitDate: string | null
   fetchedAt: number
+  failed?: boolean
 }
 
 export type InactiveWarningBackgroundDeps = {
@@ -84,7 +88,9 @@ function isCacheEntry(value: unknown): value is InactiveWarningCacheEntry {
     ((value as InactiveWarningCacheEntry).lastCommitDate === null ||
       typeof (value as InactiveWarningCacheEntry).lastCommitDate ===
         'string') &&
-    typeof (value as InactiveWarningCacheEntry).fetchedAt === 'number'
+    typeof (value as InactiveWarningCacheEntry).fetchedAt === 'number' &&
+    ((value as InactiveWarningCacheEntry).failed === undefined ||
+      typeof (value as InactiveWarningCacheEntry).failed === 'boolean')
   )
 }
 
@@ -94,10 +100,12 @@ async function readCache(
 ): Promise<InactiveWarningCacheEntry | null> {
   try {
     const value = await deps.storageGet(buildCacheKey(repo))
-    if (
-      !isCacheEntry(value) ||
-      deps.now().getTime() - value.fetchedAt >= CACHE_TTL_MS
-    ) {
+    if (!isCacheEntry(value)) {
+      return null
+    }
+
+    const ttl = value.failed ? FAILURE_CACHE_TTL_MS : CACHE_TTL_MS
+    if (deps.now().getTime() - value.fetchedAt >= ttl) {
       return null
     }
     return value
@@ -149,45 +157,58 @@ async function resolveInactiveWarning(
 ): Promise<InactiveWarningResponse> {
   const cached = await readCache(repo, deps)
   if (cached) {
+    if (cached.failed) {
+      return { ok: false, error: 'GitHub 接口暂时不可用，请稍后重试。' }
+    }
     return responseFromEntry(cached, deps.now())
   }
 
-  const meta = await deps.fetchJson(buildRepositoryMetaUrl(repo))
-  const archived =
-    typeof meta === 'object' &&
-    meta !== null &&
-    (meta as { archived?: unknown }).archived === true
   const fetchedAt = deps.now().getTime()
 
-  if (archived) {
+  try {
+    const meta = await deps.fetchJson(buildRepositoryMetaUrl(repo))
+    const archived =
+      typeof meta === 'object' &&
+      meta !== null &&
+      (meta as { archived?: unknown }).archived === true
+
+    if (archived) {
+      await writeCache(
+        repo,
+        { archived: true, lastCommitDate: null, fetchedAt },
+        deps,
+      )
+      return { ok: true, inactive: false }
+    }
+
+    const commits = await deps.fetchJson(buildDefaultBranchCommitsUrl(repo))
+    const lastCommitDate = extractCommitterDate(commits)
+
+    if (
+      lastCommitDate === null ||
+      Number.isNaN(new Date(lastCommitDate).getTime())
+    ) {
+      await writeCache(
+        repo,
+        { archived: false, lastCommitDate: null, fetchedAt },
+        deps,
+      )
+      return { ok: true, inactive: false }
+    }
+
+    await writeCache(repo, { archived: false, lastCommitDate, fetchedAt }, deps)
+    return {
+      ok: true,
+      inactive: isInactiveRepository(new Date(lastCommitDate), deps.now()),
+      lastCommitDate,
+    }
+  } catch (error) {
     await writeCache(
       repo,
-      { archived: true, lastCommitDate: null, fetchedAt },
+      { archived: false, lastCommitDate: null, fetchedAt, failed: true },
       deps,
     )
-    return { ok: true, inactive: false }
-  }
-
-  const commits = await deps.fetchJson(buildDefaultBranchCommitsUrl(repo))
-  const lastCommitDate = extractCommitterDate(commits)
-
-  if (
-    lastCommitDate === null ||
-    Number.isNaN(new Date(lastCommitDate).getTime())
-  ) {
-    await writeCache(
-      repo,
-      { archived: false, lastCommitDate: null, fetchedAt },
-      deps,
-    )
-    return { ok: true, inactive: false }
-  }
-
-  await writeCache(repo, { archived: false, lastCommitDate, fetchedAt }, deps)
-  return {
-    ok: true,
-    inactive: isInactiveRepository(new Date(lastCommitDate), deps.now()),
-    lastCommitDate,
+    throw error
   }
 }
 

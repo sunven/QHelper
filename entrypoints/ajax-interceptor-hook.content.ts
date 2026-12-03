@@ -81,6 +81,11 @@ type MockSnapshot = {
   body: string
 }
 
+type XhrListenerEntry = {
+  listener: EventListenerOrEventListenerObject
+  once: boolean
+}
+
 type XhrState = {
   method: string
   url: string
@@ -90,7 +95,7 @@ type XhrState = {
   mock: MockSnapshot | null
   displayReadyState: number | null
   direct: boolean
-  listeners: Map<string, Set<EventListenerOrEventListenerObject>>
+  listeners: Map<string, Set<XhrListenerEntry>>
   handlers: Map<string, EventListener>
 }
 
@@ -349,15 +354,19 @@ function emitToUsers(
     return
   }
 
-  for (const listener of [...listeners]) {
+  for (const entry of [...listeners]) {
     try {
-      if (typeof listener === 'function') {
-        listener.call(xhr, event)
+      if (typeof entry.listener === 'function') {
+        entry.listener.call(xhr, event)
       } else {
-        listener.handleEvent(event)
+        entry.listener.handleEvent(event)
       }
     } catch (error) {
       console.error(error)
+    }
+
+    if (entry.once) {
+      listeners.delete(entry)
     }
   }
 }
@@ -571,6 +580,35 @@ function installXhrHook(): void {
     }, 0)
   }
 
+  /** 同步 XHR 的 send 必须在返回前就填好响应；事件同步触发。 */
+  function synthesizeSyncDirectResponse(
+    xhr: XMLHttpRequest,
+    state: XhrState,
+    mock: CompiledResponseMock,
+  ): void {
+    state.mock = {
+      status: mock.status,
+      statusText: getStatusText(mock.status),
+      headers: mock.headers,
+      body: mock.body,
+    }
+    state.displayReadyState = 1
+
+    const emit = (type: string) => {
+      emitToUsers(xhr, state, type, createXhrEvent(type, xhr))
+    }
+
+    emit('loadstart')
+    state.displayReadyState = 2
+    emit('readystatechange')
+    state.displayReadyState = 3
+    emit('readystatechange')
+    state.displayReadyState = 4
+    emit('readystatechange')
+    emit('load')
+    emit('loadend')
+  }
+
   function forwardRequestHeaders(
     xhr: XMLHttpRequest,
     state: XhrState,
@@ -738,7 +776,13 @@ function installXhrHook(): void {
           listeners = new Set()
           state.listeners.set(type, listeners)
         }
-        listeners.add(listener)
+        listeners.add({
+          listener,
+          once:
+            typeof options === 'object' && options !== null
+              ? options.once === true
+              : false,
+        })
       }
 
       const removeEventListenerOverride = (
@@ -760,7 +804,16 @@ function installXhrHook(): void {
           return
         }
 
-        state.listeners.get(type)?.delete(listener)
+        const listeners = state.listeners.get(type)
+        if (!listeners) {
+          return
+        }
+
+        for (const entry of listeners) {
+          if (entry.listener === listener) {
+            listeners.delete(entry)
+          }
+        }
       }
 
       xhr.addEventListener =
@@ -807,6 +860,15 @@ function installXhrHook(): void {
               })
             : null
           state.rule = rule
+          const responseMock = rule?.responseMock
+
+          if (rule && responseMock?.mode === 'direct') {
+            state.direct = true
+            logHit(rule, state.url, '直返')
+            synthesizeSyncDirectResponse(xhr, state, responseMock)
+            return
+          }
+
           const override = rule ? getEffectiveRequestOverride(rule) : null
 
           if (override?.url) {

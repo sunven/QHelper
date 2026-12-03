@@ -1,13 +1,13 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
+import {
+  getEnabledSites,
+  getInterceptionEnabled,
+} from '@/lib/ajax-interceptor/state'
 import { getInterceptionRules } from '@/lib/ajax-interceptor/rules'
 import {
-  getInterceptionEnabled,
-  getPausedSites,
-} from '@/lib/ajax-interceptor/state'
-import {
   AJAX_INTERCEPTOR_BRIDGE_CHANNEL,
+  AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY,
   AJAX_INTERCEPTOR_ENABLED_STORAGE_KEY,
-  AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY,
   AJAX_INTERCEPTOR_RULES_STORAGE_KEY,
   type AjaxInterceptorPageMessage,
   type BridgeConfigPayload,
@@ -52,15 +52,15 @@ function startBridge(): void {
 
     let payload: BridgeConfigPayload
     try {
-      const [enabled, pausedSites, rules] = await Promise.all([
+      const [enabled, enabledSites, rules] = await Promise.all([
         getInterceptionEnabled(),
-        getPausedSites(),
+        getEnabledSites(),
         getInterceptionRules(),
       ])
 
-      const paused = pausedSites.includes(window.location.origin)
+      const siteEnabled = enabledSites.includes(window.location.origin)
       payload =
-        enabled && !paused
+        enabled && siteEnabled
           ? { enabled: true, rules: rules.map(toBridgeRule) }
           : { enabled: false, rules: [] }
     } catch (error) {
@@ -105,7 +105,7 @@ function startBridge(): void {
     if (
       AJAX_INTERCEPTOR_RULES_STORAGE_KEY in changes ||
       AJAX_INTERCEPTOR_ENABLED_STORAGE_KEY in changes ||
-      AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY in changes
+      AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY in changes
     ) {
       void refresh()
     }

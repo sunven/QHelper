@@ -63,43 +63,43 @@ export function AjaxInterceptorPanel() {
     }
   }
 
+  const setSiteEnabled = (enabled: boolean) => {
+    if (!origin) {
+      return
+    }
+
+    void runAction(() =>
+      sendAjaxInterceptorMessage<AjaxInterceptorState>({
+        type: 'AJAX_INTERCEPTOR_SET_SITE_ENABLED',
+        origin,
+        enabled,
+      }),
+    )
+  }
+
   const toggleMaster = () => {
     if (!state) {
       return
     }
 
-    void runAction(() =>
-      sendAjaxInterceptorMessage<AjaxInterceptorState>({
+    const nextEnabled = !state.enabled
+    void runAction(async () => {
+      let nextState = await sendAjaxInterceptorMessage<AjaxInterceptorState>({
         type: 'AJAX_INTERCEPTOR_SET_ENABLED',
-        enabled: !state.enabled,
-      }),
-    )
-  }
+        enabled: nextEnabled,
+      })
 
-  const pauseSite = () => {
-    if (!origin) {
-      return
-    }
+      // 打开总开关时只启用当前站点：规则不会进入其他站点。
+      if (nextEnabled && origin) {
+        nextState = await sendAjaxInterceptorMessage<AjaxInterceptorState>({
+          type: 'AJAX_INTERCEPTOR_SET_SITE_ENABLED',
+          origin,
+          enabled: true,
+        })
+      }
 
-    void runAction(() =>
-      sendAjaxInterceptorMessage<AjaxInterceptorState>({
-        type: 'AJAX_INTERCEPTOR_PAUSE_SITE',
-        origin,
-      }),
-    )
-  }
-
-  const resumeSite = () => {
-    if (!origin) {
-      return
-    }
-
-    void runAction(() =>
-      sendAjaxInterceptorMessage<AjaxInterceptorState>({
-        type: 'AJAX_INTERCEPTOR_RESUME_SITE',
-        origin,
-      }),
-    )
+      return nextState
+    })
   }
 
   const openManager = () => {
@@ -110,7 +110,7 @@ export function AjaxInterceptorPanel() {
 
   const supported = Boolean(origin)
   const enabled = state?.enabled ?? false
-  const paused = Boolean(origin && state?.pausedSites.includes(origin))
+  const siteEnabled = Boolean(origin && state?.enabledSites.includes(origin))
 
   const statusLabel = loading
     ? '读取中…'
@@ -118,9 +118,9 @@ export function AjaxInterceptorPanel() {
       ? '此页面不支持'
       : !enabled
         ? '已全局关闭'
-        : paused
-          ? '本站已暂停'
-          : '拦截生效中'
+        : siteEnabled
+          ? '本站已启用'
+          : '本站未启用'
 
   return (
     <section
@@ -137,7 +137,7 @@ export function AjaxInterceptorPanel() {
           <h2 className="shrink-0 text-sm font-medium">接口拦截</h2>
           <span
             className={
-              enabled && !paused && supported
+              enabled && siteEnabled && supported
                 ? 'truncate text-xs text-primary'
                 : 'truncate text-xs text-muted-foreground'
             }
@@ -191,41 +191,41 @@ export function AjaxInterceptorPanel() {
       {!loading && supported && enabled && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">
-            {paused
-              ? '本站已暂停拦截，规则在其他站点仍然生效。'
-              : '规则按 URL 与方法匹配当前页面的请求。'}
+            {siteEnabled
+              ? '本站已启用；页面脚本可以读取规则，请避免使用长期有效的凭证。'
+              : '只为启用的站点注入规则。启用后该站点的页面脚本可读取规则。'}
           </span>
           <div className="flex items-center gap-1">
-            {paused ? (
-              <Button
-                type="button"
-                size="xs"
-                disabled={busy}
-                onClick={resumeSite}
-                data-testid="ajax-interceptor-resume-site"
-              >
-                {busy ? (
-                  <SpinnerGapIcon className="animate-spin" aria-hidden />
-                ) : (
-                  <PlayIcon aria-hidden weight="duotone" />
-                )}
-                恢复本站
-              </Button>
-            ) : (
+            {siteEnabled ? (
               <Button
                 type="button"
                 size="xs"
                 variant="outline"
                 disabled={busy}
-                onClick={pauseSite}
-                data-testid="ajax-interceptor-pause-site"
+                onClick={() => setSiteEnabled(false)}
+                data-testid="ajax-interceptor-disable-site"
               >
                 {busy ? (
                   <SpinnerGapIcon className="animate-spin" aria-hidden />
                 ) : (
                   <PauseIcon aria-hidden weight="duotone" />
                 )}
-                在本站暂停
+                停用本站
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                disabled={busy}
+                onClick={() => setSiteEnabled(true)}
+                data-testid="ajax-interceptor-enable-site"
+              >
+                {busy ? (
+                  <SpinnerGapIcon className="animate-spin" aria-hidden />
+                ) : (
+                  <PlayIcon aria-hidden weight="duotone" />
+                )}
+                启用本站
               </Button>
             )}
           </div>

@@ -26,19 +26,32 @@ const conversation: WebSummaryConversation = {
   ],
 }
 
+const CONVERSATION_KEY = 'webSummaryConversation:1'
+const PAGE_KEY = 'webSummaryPage:1'
+
 describe('session conversation storage', () => {
   let stored: Record<string, unknown>
   beforeEach(() => {
     stored = {}
     vi.clearAllMocks()
-    vi.mocked(chrome.storage.session.get).mockImplementation(async (key) => ({
-      [String(key)]: stored[String(key)],
-    }))
+    vi.mocked(chrome.storage.session.get).mockImplementation(async (keys) => {
+      const list = Array.isArray(keys) ? keys : [String(keys)]
+      const result: Record<string, unknown> = {}
+      for (const key of list) {
+        if (key in stored) {
+          result[key] = structuredClone(stored[key])
+        }
+      }
+      return result
+    })
     vi.mocked(chrome.storage.session.set).mockImplementation(async (items) => {
       Object.assign(stored, structuredClone(items))
     })
-    vi.mocked(chrome.storage.session.remove).mockImplementation(async (key) => {
-      delete stored[String(key)]
+    vi.mocked(chrome.storage.session.remove).mockImplementation(async (keys) => {
+      const list = Array.isArray(keys) ? keys : [String(keys)]
+      for (const key of list) {
+        delete stored[key]
+      }
     })
     vi.mocked(chrome.windows.get).mockImplementation(
       async (id) => ({ id }) as chrome.windows.Window,
@@ -52,6 +65,31 @@ describe('session conversation storage', () => {
       messages: [{ content: 'Partial', status: 'stopped' }],
     })
     expect(await loadConversation(2)).toBeNull()
+  })
+  it('writes the page snapshot once and only rewrites the messages', async () => {
+    const set = vi.mocked(chrome.storage.session.set)
+    await saveConversation(1, conversation)
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(stored[PAGE_KEY]).toMatchObject({ content: 'Full body' })
+    expect(stored[CONVERSATION_KEY]).not.toHaveProperty('page')
+
+    await saveConversation(1, {
+      ...conversation,
+      messages: [
+        ...conversation.messages,
+        { id: 'b', role: 'user', content: 'next', status: 'complete' },
+      ],
+    })
+
+    expect(set).toHaveBeenCalledTimes(3)
+    expect(stored[PAGE_KEY]).toMatchObject({ content: 'Full body' })
+  })
+  it('loads a legacy record that still embeds the page', async () => {
+    stored[CONVERSATION_KEY] = structuredClone(conversation)
+
+    expect(await loadConversation(1)).toMatchObject({
+      page: conversation.page,
+    })
   })
   it('serializes a clear after an in-flight write', async () => {
     let release: () => void = () => {}

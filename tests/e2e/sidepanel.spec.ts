@@ -232,16 +232,18 @@ test('keeps a full-page conversation in the real side panel through navigation a
     await expect
       .poll(async () =>
         control.evaluate(
-          async (windowId) =>
-            (
-              await chrome.storage.session.get(
-                `webSummaryConversation:${windowId}`,
-              )
-            )[`webSummaryConversation:${windowId}`] ?? null,
+          async (windowId) => {
+            const keys = [
+              `webSummaryConversation:${windowId}`,
+              `webSummaryPage:${windowId}`,
+            ]
+            const stored = await chrome.storage.session.get(keys)
+            return keys.map((key) => stored[key] ?? null)
+          },
           article.windowId,
         ),
       )
-      .toBeNull()
+      .toEqual([null, null])
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))

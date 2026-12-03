@@ -224,7 +224,7 @@ describe('handleInactiveWarningMessage', () => {
     expect(fetchJson).toHaveBeenCalledTimes(2)
   })
 
-  it('returns an error response when the API fails', async () => {
+  it('returns an error response and caches the failure when the API fails', async () => {
     const sendResponse = vi.fn()
     const deps = {
       fetchJson: vi.fn(async () => {
@@ -247,6 +247,66 @@ describe('handleInactiveWarningMessage', () => {
         error: 'network failed',
       })
     })
-    expect(deps.storageSet).not.toHaveBeenCalled()
+    expect(deps.storageSet).toHaveBeenCalledWith(CACHE_KEY, {
+      archived: false,
+      lastCommitDate: null,
+      fetchedAt: NOW_MS,
+      failed: true,
+    })
+  })
+
+  it('serves a fresh failure cache without calling the API again', async () => {
+    const sendResponse = vi.fn()
+    const { deps, fetchJson } = createDeps()
+    deps.storageGet = vi.fn(async () =>
+      Promise.resolve({
+        archived: false,
+        lastCommitDate: null,
+        fetchedAt: NOW_MS - 2 * 60 * 1000,
+        failed: true,
+      } satisfies InactiveWarningCacheEntry),
+    )
+
+    handleInactiveWarningMessage(
+      { type: INACTIVE_WARNING_MESSAGE, repo: REPO },
+      sendResponse,
+      deps,
+    )
+
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalledWith({
+        ok: false,
+        error: 'GitHub 接口暂时不可用，请稍后重试。',
+      })
+    })
+    expect(fetchJson).not.toHaveBeenCalled()
+  })
+
+  it('refetches once the failure cache expires', async () => {
+    const sendResponse = vi.fn()
+    const { deps, fetchJson } = createDeps()
+    deps.storageGet = vi.fn(async () =>
+      Promise.resolve({
+        archived: false,
+        lastCommitDate: null,
+        fetchedAt: NOW_MS - 11 * 60 * 1000,
+        failed: true,
+      } satisfies InactiveWarningCacheEntry),
+    )
+
+    handleInactiveWarningMessage(
+      { type: INACTIVE_WARNING_MESSAGE, repo: REPO },
+      sendResponse,
+      deps,
+    )
+
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalledWith({
+        ok: true,
+        inactive: true,
+        lastCommitDate: INACTIVE_COMMIT_DATE,
+      })
+    })
+    expect(fetchJson).toHaveBeenCalledTimes(2)
   })
 })

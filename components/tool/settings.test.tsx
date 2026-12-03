@@ -6,18 +6,21 @@ import { GOOGLE_SEARCH_SETTINGS_STORAGE_KEY } from '@/lib/google-search/settings
 import { V2EX_BASE64_SETTINGS_STORAGE_KEY } from '@/lib/v2ex-base64/settings'
 import { SettingsPage } from './settings'
 
-function primeStoredSettings(key: string, value: unknown) {
-  vi.mocked(chrome.storage.sync.get).mockImplementation(
-    () => Promise.resolve({ [key]: value }) as never,
-  )
-}
-
 describe('SettingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    primeStoredSettings(V2EX_BASE64_SETTINGS_STORAGE_KEY, {
-      entries: ['user@example.com'],
-    })
+    vi.mocked(chrome.storage.sync.get).mockImplementation(
+      () => Promise.resolve({}) as never,
+    )
+    // V2EX entries are a local-only setting; the toggle settings stay on sync.
+    vi.mocked(chrome.storage.local.get).mockImplementation(
+      () =>
+        Promise.resolve({
+          [V2EX_BASE64_SETTINGS_STORAGE_KEY]: {
+            entries: ['user@example.com'],
+          },
+        }) as never,
+    )
   })
 
   afterEach(() => {
@@ -127,13 +130,14 @@ describe('SettingsPage', () => {
     })
 
     expect(screen.getByText('等待自动保存...')).toBeInTheDocument()
+    expect(chrome.storage.local.set).not.toHaveBeenCalled()
     expect(chrome.storage.sync.set).not.toHaveBeenCalled()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(chrome.storage.sync.set).toHaveBeenCalledWith({
+    expect(chrome.storage.local.set).toHaveBeenCalledWith({
       [V2EX_BASE64_SETTINGS_STORAGE_KEY]: {
         entries: ['user@example.com', '13800138000'],
       },

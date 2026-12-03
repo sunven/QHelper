@@ -64,8 +64,8 @@ export const AJAX_INTERCEPTOR_TOOL_ID = 'ajax-interceptor'
 export const AJAX_INTERCEPTOR_RULES_STORAGE_KEY = 'tool_ajax-interceptor_rules'
 export const AJAX_INTERCEPTOR_ENABLED_STORAGE_KEY =
   'tool_ajax-interceptor_enabled'
-export const AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY =
-  'tool_ajax-interceptor_paused_sites'
+export const AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY =
+  'tool_ajax-interceptor_enabled_sites'
 
 export const AJAX_INTERCEPTOR_BRIDGE_CHANNEL = 'qhelper-ajax-interceptor'
 
@@ -87,7 +87,7 @@ export type AjaxInterceptorExportPayload = {
 
 export type AjaxInterceptorState = {
   enabled: boolean
-  pausedSites: string[]
+  enabledSites: string[]
 }
 
 export type AjaxInterceptorResponse<T> =
@@ -97,8 +97,11 @@ export type AjaxInterceptorResponse<T> =
 export type AjaxInterceptorMessage =
   | { type: 'AJAX_INTERCEPTOR_GET_STATE' }
   | { type: 'AJAX_INTERCEPTOR_SET_ENABLED'; enabled: boolean }
-  | { type: 'AJAX_INTERCEPTOR_PAUSE_SITE'; origin: string }
-  | { type: 'AJAX_INTERCEPTOR_RESUME_SITE'; origin: string }
+  | {
+      type: 'AJAX_INTERCEPTOR_SET_SITE_ENABLED'
+      origin: string
+      enabled: boolean
+    }
 
 export type BridgeRulePayload = {
   id: string

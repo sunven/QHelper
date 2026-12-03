@@ -1,5 +1,4 @@
 import { defineContentScript } from 'wxt/utils/define-content-script'
-import { normalizePageUrl } from '@/lib/auto-refresh/url'
 import type {
   AutoRefreshMessage,
   AutoRefreshResponse,
@@ -249,9 +248,7 @@ function installAutoRefreshContent(): void {
 
   let indicator: AutoRefreshIndicator | null = null
   let sessionTimer: ActiveSessionTimer | null = null
-  let lastUrl = normalizePageUrl(location.href)
   let disposed = false
-  let urlPollId = 0
 
   const stopSessionTimer = () => {
     if (sessionTimer?.timerId != null) {
@@ -272,7 +269,6 @@ function installAutoRefreshContent(): void {
     disposed = true
     stopSessionTimer()
     destroyIndicator()
-    window.clearInterval(urlPollId)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
     window.removeEventListener('pageshow', handlePageShow)
     if (installState[AUTO_REFRESH_INSTALL_KEY] === cleanup) {
@@ -446,14 +442,6 @@ function installAutoRefreshContent(): void {
 
     return false
   })
-
-  urlPollId = window.setInterval(() => {
-    const currentUrl = normalizePageUrl(location.href)
-    if (currentUrl !== lastUrl) {
-      lastUrl = currentUrl
-      void requestState()
-    }
-  }, 1000)
 
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('pageshow', handlePageShow)

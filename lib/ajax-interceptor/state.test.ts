@@ -1,15 +1,15 @@
 import {
+  AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY,
   AJAX_INTERCEPTOR_ENABLED_STORAGE_KEY,
-  AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY,
 } from '@/types/ajax-interceptor'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  getEnabledSites,
   getInterceptionEnabled,
-  getPausedSites,
   normalizeSiteOrigin,
-  sanitizePausedSites,
+  sanitizeEnabledSites,
+  setEnabledSites,
   setInterceptionEnabled,
-  setPausedSites,
 } from './state'
 
 const localGet = chrome.storage.local.get as unknown as ReturnType<typeof vi.fn>
@@ -33,9 +33,9 @@ describe('ajax-interceptor/state', () => {
     expect(normalizeSiteOrigin(null)).toBeNull()
   })
 
-  it('sanitizes and dedupes paused sites', () => {
+  it('sanitizes and dedupes enabled sites', () => {
     expect(
-      sanitizePausedSites([
+      sanitizeEnabledSites([
         'https://a.com/path',
         'https://a.com/other',
         'chrome://extensions',
@@ -61,20 +61,24 @@ describe('ajax-interceptor/state', () => {
     })
   })
 
-  it('reads and writes paused sites through the sanitizer', async () => {
+  it('defaults to no enabled sites so rules stay off every page', async () => {
+    await expect(getEnabledSites()).resolves.toEqual([])
+  })
+
+  it('reads and writes enabled sites through the sanitizer', async () => {
     localGet.mockResolvedValue({
-      [AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY]: [
+      [AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY]: [
         'https://a.com/page',
         'invalid',
       ],
     })
 
-    await expect(getPausedSites()).resolves.toEqual(['https://a.com'])
+    await expect(getEnabledSites()).resolves.toEqual(['https://a.com'])
 
-    await setPausedSites(['https://b.com/x', 'https://b.com'])
+    await setEnabledSites(['https://b.com/x', 'https://b.com'])
 
     expect(localSet).toHaveBeenCalledWith({
-      [AJAX_INTERCEPTOR_PAUSED_SITES_STORAGE_KEY]: ['https://b.com'],
+      [AJAX_INTERCEPTOR_ENABLED_SITES_STORAGE_KEY]: ['https://b.com'],
     })
   })
 })

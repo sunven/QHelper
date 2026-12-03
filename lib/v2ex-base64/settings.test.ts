@@ -23,10 +23,11 @@ describe('v2ex-base64/settings', () => {
     )
   })
 
-  it('defines V2EX Base64 settings as a synced tool setting', () => {
+  it('defines V2EX Base64 settings as a local-only tool setting', () => {
     expect(v2exBase64Settings).toMatchObject({
       key: V2EX_BASE64_SETTINGS_STORAGE_KEY,
       defaults: { entries: [] },
+      area: 'local',
     })
   })
 
@@ -47,7 +48,7 @@ describe('v2ex-base64/settings', () => {
   })
 
   it('uses the definition for compatible get and set exports', async () => {
-    vi.mocked(chrome.storage.sync.get).mockImplementationOnce(
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(
       () =>
         Promise.resolve({
           [V2EX_BASE64_SETTINGS_STORAGE_KEY]: {
@@ -66,7 +67,12 @@ describe('v2ex-base64/settings', () => {
       }),
     ).resolves.toEqual({
       settings: { entries: ['phone'] },
-      storageArea: 'sync',
+      storageArea: 'local',
+    })
+    expect(chrome.storage.sync.get).not.toHaveBeenCalled()
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled()
+    expect(chrome.storage.local.set).toHaveBeenCalledWith({
+      [V2EX_BASE64_SETTINGS_STORAGE_KEY]: { entries: ['phone'] },
     })
   })
 
@@ -79,7 +85,7 @@ describe('v2ex-base64/settings', () => {
     ).toEqual({ entries: ['user@example.com'] })
   })
 
-  it('subscribes through the definition', () => {
+  it('subscribes through the definition and ignores sync changes', () => {
     const listener = vi.fn()
     const unsubscribe = v2exBase64Settings.subscribe(listener)
     const calls = vi.mocked(chrome.storage.onChanged.addListener).mock.calls
@@ -92,6 +98,16 @@ describe('v2ex-base64/settings', () => {
         },
       },
       'sync',
+    )
+    expect(listener).not.toHaveBeenCalled()
+
+    handleChange?.(
+      {
+        [V2EX_BASE64_SETTINGS_STORAGE_KEY]: {
+          newValue: { enabled: true, entries: [' phone '] },
+        },
+      },
+      'local',
     )
 
     expect(listener).toHaveBeenCalledWith({

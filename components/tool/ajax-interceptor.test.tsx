@@ -39,7 +39,7 @@ describe('AjaxInterceptorTool', () => {
     vi.clearAllMocks()
     runtimeSendMessage.mockResolvedValue({
       ok: true,
-      data: { enabled: true, pausedSites: [] },
+      data: { enabled: true, enabledSites: [] },
     })
     localGet.mockResolvedValue({})
   })
@@ -68,7 +68,7 @@ describe('AjaxInterceptorTool', () => {
   it('shows the global-off notice when the master switch is off', async () => {
     runtimeSendMessage.mockResolvedValue({
       ok: true,
-      data: { enabled: false, pausedSites: [] },
+      data: { enabled: false, enabledSites: [] },
     })
 
     render(<AjaxInterceptorTool />)

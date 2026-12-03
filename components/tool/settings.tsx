@@ -146,7 +146,7 @@ export function SettingsPage() {
               id={`${v2exBase64EntriesId}-hint`}
               className="text-xs leading-5 text-slate-500 dark:text-slate-400"
             >
-              一行一个，空行会自动忽略。
+              一行一个，空行会自动忽略。仅保存在本机浏览器，不会同步到浏览器账号。
             </p>
             <Textarea
               id={v2exBase64EntriesId}

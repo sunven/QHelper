@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SettingDefinition } from '@/lib/settings'
+import type {
+  SettingDefinition,
+  SettingStorageArea,
+} from '@/lib/settings'
 
 const LOCAL_SETTING_FALLBACK_NOTICE = '已保存到本机，暂未同步'
 
-function getSyncNotice(storageArea: 'sync' | 'local'): string | null {
-  return storageArea === 'local' ? LOCAL_SETTING_FALLBACK_NOTICE : null
+function getSyncNotice(
+  settingArea: SettingStorageArea,
+  storageArea: 'sync' | 'local',
+): string | null {
+  return settingArea === 'sync' && storageArea === 'local'
+    ? LOCAL_SETTING_FALLBACK_NOTICE
+    : null
 }
 
 /**
@@ -79,7 +87,7 @@ export function useToolSettingControl<T extends object>(
       }
 
       applyValue(result.settings)
-      setSyncNotice(getSyncNotice(result.storageArea))
+      setSyncNotice(getSyncNotice(definition.area, result.storageArea))
     } catch {
       if (saveIdRef.current !== saveId) {
         return

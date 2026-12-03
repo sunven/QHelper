@@ -32,6 +32,15 @@ export function buildWebSummaryModelsUrl(endpoint: string): string {
   return url.toString()
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'AbortError'
+  )
+}
+
 export async function fetchWebSummaryModels({
   endpoint,
   apiKey,
@@ -59,6 +68,10 @@ export async function fetchWebSummaryModels({
 
   const response = await fetch(modelsUrl, { headers, signal }).catch(
     (error) => {
+      if (isAbortError(error)) {
+        throw new Error('获取模型列表超时，请检查接口地址或稍后重试。')
+      }
+
       throw new Error(`获取模型列表失败：${getErrorMessage(error)}`)
     },
   )

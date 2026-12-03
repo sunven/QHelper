@@ -26,6 +26,7 @@ export function createFakeSettingDefinition<T extends object>(
   return {
     key: 'fake-setting',
     defaults,
+    area: 'sync',
     get: async () => value,
     set: (next) =>
       new Promise((resolve, reject) => {

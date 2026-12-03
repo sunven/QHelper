@@ -1,7 +1,7 @@
 import {
+  getEnabledSites,
   getInterceptionEnabled,
-  getPausedSites,
-  setPausedSites,
+  setEnabledSites,
   setInterceptionEnabled,
 } from './state'
 
@@ -11,10 +11,29 @@ const HOOK_SCRIPT_ID = 'qhelper_ajax_interceptor_hook'
 const BRIDGE_SCRIPT_FILE = 'content-scripts/ajax-interceptor-bridge.js'
 const HOOK_SCRIPT_FILE = 'content-scripts/ajax-interceptor-hook.js'
 
-const MATCHES = ['http://*/*', 'https://*/*']
+/**
+ * Chrome match patterns cannot carry a port, so patterns are host-wide.
+ * The exact origin is still checked before injecting and by the bridge,
+ * which keeps rules out of other ports and other hosts.
+ */
+function getSiteMatchPattern(origin: string): string {
+  try {
+    const url = new URL(origin)
+    return `${url.protocol}//${url.hostname}/*`
+  } catch {
+    return ''
+  }
+}
 
-function getExcludeMatches(pausedSites: readonly string[]): string[] {
-  return pausedSites.map((site) => `${site}/*`)
+function getSiteMatchPatterns(sites: readonly string[]): string[] {
+  const patterns: string[] = []
+  for (const site of sites) {
+    const pattern = getSiteMatchPattern(site)
+    if (pattern && !patterns.includes(pattern)) {
+      patterns.push(pattern)
+    }
+  }
+  return patterns
 }
 
 function serializeMatches(matches: readonly string[] | undefined): string {
@@ -50,13 +69,14 @@ async function unregisterInterceptionScripts(): Promise<void> {
 
 async function needsRegistrationSync(
   enabled: boolean,
-  pausedSites: readonly string[],
+  sites: readonly string[],
 ): Promise<boolean> {
   const registered = await getRegisteredScripts()
   const bridge = registered.find((script) => script.id === BRIDGE_SCRIPT_ID)
   const hook = registered.find((script) => script.id === HOOK_SCRIPT_ID)
+  const patterns = getSiteMatchPatterns(sites)
 
-  if (!enabled) {
+  if (!enabled || patterns.length === 0) {
     return Boolean(bridge || hook)
   }
 
@@ -64,24 +84,26 @@ async function needsRegistrationSync(
     return true
   }
 
-  const expected = serializeMatches(getExcludeMatches(pausedSites))
+  const expected = serializeMatches(patterns)
   return (
-    serializeMatches(bridge.excludeMatches) !== expected ||
-    serializeMatches(hook.excludeMatches) !== expected
+    serializeMatches(bridge.matches) !== expected ||
+    serializeMatches(hook.matches) !== expected
   )
 }
 
 async function registerInterceptionScripts(
-  pausedSites: readonly string[],
+  sites: readonly string[],
 ): Promise<void> {
-  const excludeMatches = getExcludeMatches(pausedSites)
+  const matches = getSiteMatchPatterns(sites)
+  if (matches.length === 0) {
+    return
+  }
 
   await chrome.scripting.registerContentScripts([
     {
       id: BRIDGE_SCRIPT_ID,
       js: [BRIDGE_SCRIPT_FILE],
-      matches: MATCHES,
-      excludeMatches,
+      matches,
       runAt: 'document_start',
       allFrames: true,
       persistAcrossSessions: true,
@@ -89,8 +111,7 @@ async function registerInterceptionScripts(
     {
       id: HOOK_SCRIPT_ID,
       js: [HOOK_SCRIPT_FILE],
-      matches: MATCHES,
-      excludeMatches,
+      matches,
       runAt: 'document_start',
       allFrames: true,
       persistAcrossSessions: true,
@@ -99,26 +120,51 @@ async function registerInterceptionScripts(
   ])
 }
 
-async function injectIntoOpenTabs(): Promise<void> {
+function isTabOnEnabledSite(
+  url: string | undefined,
+  sites: ReadonlySet<string>,
+): boolean {
+  if (!url) {
+    return false
+  }
+
+  try {
+    return sites.has(new URL(url).origin)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 只为指定站点的已打开页面补注入。只注入主框架：
+ * 跨域子框架不在启用列表内，不能拿到规则。
+ */
+async function injectIntoOpenTabs(sites: readonly string[]): Promise<void> {
+  const patterns = getSiteMatchPatterns(sites)
+  if (patterns.length === 0) {
+    return
+  }
+
+  const siteSet = new Set(sites)
   let tabs: chrome.tabs.Tab[] = []
   try {
-    tabs = await chrome.tabs.query({ url: MATCHES })
+    tabs = await chrome.tabs.query({ url: patterns })
   } catch {
     return
   }
 
   for (const tab of tabs) {
-    if (tab.id === undefined) {
+    if (tab.id === undefined || !isTabOnEnabledSite(tab.url, siteSet)) {
       continue
     }
 
     try {
       await chrome.scripting.executeScript({
-        target: { tabId: tab.id, allFrames: true },
+        target: { tabId: tab.id },
         files: [BRIDGE_SCRIPT_FILE],
       })
       await chrome.scripting.executeScript({
-        target: { tabId: tab.id, allFrames: true },
+        target: { tabId: tab.id },
         files: [HOOK_SCRIPT_FILE],
         world: 'MAIN',
       })
@@ -129,16 +175,16 @@ async function injectIntoOpenTabs(): Promise<void> {
 }
 
 /**
- * 让动态注册状态与存储中的开关/暂停站点保持一致。
+ * 让动态注册状态与存储中的开关/启用站点保持一致。
  * Service Worker 启动、扩展安装/更新后都需要对账。
  */
 export async function syncInterceptionRegistration(): Promise<void> {
-  const [enabled, pausedSites] = await Promise.all([
+  const [enabled, sites] = await Promise.all([
     getInterceptionEnabled(),
-    getPausedSites(),
+    getEnabledSites(),
   ])
 
-  if (!(await needsRegistrationSync(enabled, pausedSites))) {
+  if (!(await needsRegistrationSync(enabled, sites))) {
     return
   }
 
@@ -148,7 +194,7 @@ export async function syncInterceptionRegistration(): Promise<void> {
     return
   }
 
-  await registerInterceptionScripts(pausedSites)
+  await registerInterceptionScripts(sites)
 }
 
 export async function applyInterceptionEnabled(
@@ -158,21 +204,25 @@ export async function applyInterceptionEnabled(
   await syncInterceptionRegistration()
 
   if (enabled) {
-    await injectIntoOpenTabs()
+    await injectIntoOpenTabs(await getEnabledSites())
   }
 }
 
-export async function applySitePause(
+export async function applySiteEnabled(
   origin: string,
-  paused: boolean,
+  enabled: boolean,
 ): Promise<void> {
-  const sites = new Set(await getPausedSites())
-  if (paused) {
+  const sites = new Set(await getEnabledSites())
+  if (enabled) {
     sites.add(origin)
   } else {
     sites.delete(origin)
   }
 
-  await setPausedSites([...sites])
+  await setEnabledSites([...sites])
   await syncInterceptionRegistration()
+
+  if (enabled && (await getInterceptionEnabled())) {
+    await injectIntoOpenTabs([origin])
+  }
 }

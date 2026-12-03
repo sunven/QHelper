@@ -107,14 +107,26 @@ export function extractPageContent(
     text: normalizeText(getElementText(doc.body)),
   }
 
-  const text = candidate.text
+  // Cap the snapshot so one click cannot fan out into unbounded model calls.
+  const maxContentChars = 150_000
+  let text = candidate.text
+  let truncated = false
+  if (text.length > maxContentChars) {
+    let end = maxContentChars
+    const code = text.charCodeAt(end - 1)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      end -= 1
+    }
+    text = text.slice(0, end)
+    truncated = true
+  }
 
   return {
     title: doc.title || '未命名网页',
     url: win.location.href,
     content: text,
     source: candidate.source,
-    truncated: false,
+    truncated,
     charCount: text.length,
   }
 }

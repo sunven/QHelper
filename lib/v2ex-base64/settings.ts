@@ -27,4 +27,6 @@ export const v2exBase64Settings = defineSetting<V2exBase64Settings>(
   V2EX_BASE64_SETTINGS_STORAGE_KEY,
   { entries: [] },
   normalizeV2exBase64Settings,
+  // 这些字符串是用户输入的内容（可能是邮箱/手机号），只存本机，不参与同步。
+  { area: 'local' },
 )

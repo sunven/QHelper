@@ -117,4 +117,20 @@ describe('web-summary/models', () => {
       }),
     ).rejects.toThrow('接口没有返回可用模型，请检查接口地址或 API Key。')
   })
+
+  it('reports a readable timeout error when the request is aborted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.reject(new DOMException('The operation was aborted.', 'AbortError')),
+      ),
+    )
+
+    await expect(
+      fetchWebSummaryModels({
+        endpoint: 'https://example.com/v1/chat/completions',
+        signal: AbortSignal.timeout(1),
+      }),
+    ).rejects.toThrow('获取模型列表超时，请检查接口地址或稍后重试。')
+  })
 })

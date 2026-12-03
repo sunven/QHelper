@@ -61,4 +61,14 @@ describe('web-summary/content', () => {
     expect(result.truncated).toBe(false)
     expect(result.content).toBe(longText)
   })
+
+  it('caps very long page text and marks it truncated', () => {
+    document.body.innerHTML = `<article>${'长'.repeat(160_000)}</article>`
+
+    const result = extractPageContent(window, document)
+
+    expect(result.truncated).toBe(true)
+    expect(result.content.length).toBe(150_000)
+    expect(result.charCount).toBe(150_000)
+  })
 })

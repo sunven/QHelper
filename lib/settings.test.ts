@@ -218,6 +218,82 @@ describe('settings/defineSetting', () => {
       storageArea: 'sync',
     })
   })
+
+  it('keeps local-area settings off the sync storage', async () => {
+    const setting = defineSetting(
+      'testSetting',
+      { enabled: true },
+      normalizeTestSetting,
+      { area: 'local' },
+    )
+
+    await expect(setting.set({ enabled: false })).resolves.toEqual({
+      settings: { enabled: false },
+      storageArea: 'local',
+    })
+
+    expect(chrome.storage.sync.set).not.toHaveBeenCalled()
+    expect(chrome.storage.local.set).toHaveBeenCalledWith({
+      testSetting: { enabled: false },
+    })
+  })
+
+  it('reads and subscribes only local storage for local-area settings', async () => {
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(
+      () =>
+        Promise.resolve({
+          testSetting: { enabled: false },
+        }) as never,
+    )
+    const setting = defineSetting(
+      'testSetting',
+      { enabled: true },
+      normalizeTestSetting,
+      { area: 'local' },
+    )
+
+    await expect(setting.get()).resolves.toEqual({ enabled: false })
+    expect(chrome.storage.sync.get).not.toHaveBeenCalled()
+    const listener = vi.fn()
+    setting.subscribe(listener)
+    const calls = vi.mocked(chrome.storage.onChanged.addListener).mock.calls
+    const handleChange = calls[calls.length - 1]?.[0]
+
+    handleChange?.(
+      { testSetting: { newValue: { enabled: true } } },
+      'sync',
+    )
+    expect(listener).not.toHaveBeenCalled()
+
+    handleChange?.(
+      { testSetting: { newValue: { enabled: true } } },
+      'local',
+    )
+    expect(listener).toHaveBeenCalledWith({ enabled: true })
+  })
+
+  it('migrates a legacy synced local-area value into local storage once', async () => {
+    vi.mocked(chrome.storage.local.get).mockImplementationOnce(
+      () => Promise.resolve({}) as never,
+    )
+    vi.mocked(chrome.storage.sync.get).mockImplementationOnce(
+      () =>
+        Promise.resolve({
+          testSetting: { enabled: false },
+        }) as never,
+    )
+    const setting = defineSetting(
+      'testSetting',
+      { enabled: true },
+      normalizeTestSetting,
+      { area: 'local' },
+    )
+
+    await expect(setting.get()).resolves.toEqual({ enabled: false })
+    expect(chrome.storage.local.set).toHaveBeenCalledWith({
+      testSetting: { enabled: false },
+    })
+  })
 })
 
 describe('settings/watchSetting', () => {

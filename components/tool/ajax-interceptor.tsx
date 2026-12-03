@@ -313,7 +313,7 @@ export function AjaxInterceptorTool() {
               接口拦截总开关
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              关闭后所有站点停止拦截，规则保留；开启时会对已打开的网页补注入。
+              关闭后所有站点停止拦截，规则保留；开启后还需在弹窗或页面中为具体站点启用，规则才会注入该站点。
             </p>
           </div>
           <SwitchButton

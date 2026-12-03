@@ -148,6 +148,7 @@ export function App() {
       const modelList = await fetchWebSummaryModels({
         endpoint: config.endpoint,
         apiKey: config.apiKey,
+        signal: AbortSignal.timeout(15_000),
       })
       setModels(modelList)
       setIsModelsOpen(true)
@@ -479,7 +480,8 @@ export function App() {
                   <p>
                     {new Date(chat.conversation.createdAt).toLocaleTimeString()}{' '}
                     读取 · {chat.conversation.page.charCount.toLocaleString()}{' '}
-                    字符 · 固定正文快照
+                    字符{chat.conversation.page.truncated ? '（已截断）' : ''} ·
+                    固定正文快照
                   </p>
                   {chat.conversation.memory && (
                     <p>

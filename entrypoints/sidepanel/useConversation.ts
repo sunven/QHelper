@@ -25,49 +25,93 @@ export function useConversation() {
   const current = useRef<WebSummaryConversation | null>(null)
   const owner = useRef<number | null>(null)
   const mounted = useRef(false)
+  const saveTimer = useRef<number | null>(null)
+  const pendingSave = useRef<WebSummaryConversation | null>(null)
+  const hasPendingSave = useRef(false)
   const operation = useRef<{
     controller: AbortController
     flush: () => void
     config: WebSummaryConfig
   } | null>(null)
 
-  const publish = useCallback((next: WebSummaryConversation | null) => {
-    current.current = next
-    if (mounted.current) setConversation(next)
-    if (owner.current !== null) {
-      void saveConversation(owner.current, next).catch((caught) => {
-        if (mounted.current)
-          setError(
-            `对话保存失败：${getErrorMessage(caught)}。请复制需要保留的内容后重试；不会改存为长期记录。`,
-          )
-      })
-    }
+  const persist = useCallback((value: WebSummaryConversation | null) => {
+    if (owner.current === null) return
+    void saveConversation(owner.current, value).catch((caught) => {
+      if (mounted.current)
+        setError(
+          `对话保存失败：${getErrorMessage(caught)}。请复制需要保留的内容后重试；不会改存为长期记录。`,
+        )
+    })
   }, [])
+
+  // 流式期间最多每 500ms 落盘一次，页面快照由 session 层只写一次。
+  const scheduleSave = useCallback(
+    (value: WebSummaryConversation | null) => {
+      if (owner.current === null) return
+      pendingSave.current = value
+      hasPendingSave.current = true
+      if (saveTimer.current !== null) return
+      saveTimer.current = window.setTimeout(() => {
+        saveTimer.current = null
+        if (!hasPendingSave.current) return
+        hasPendingSave.current = false
+        const pending = pendingSave.current
+        pendingSave.current = null
+        persist(pending)
+      }, 500)
+    },
+    [persist],
+  )
+
+  const flushSave = useCallback(() => {
+    // 没有待写内容且还没有对话时不要写 null：面板可能在恢复读取完成前被关闭。
+    const shouldSave = hasPendingSave.current || current.current !== null
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    hasPendingSave.current = false
+    pendingSave.current = null
+    if (shouldSave) {
+      persist(current.current)
+    }
+  }, [persist])
+
+  const publish = useCallback(
+    (next: WebSummaryConversation | null) => {
+      current.current = next
+      if (mounted.current) setConversation(next)
+      scheduleSave(next)
+    },
+    [scheduleSave],
+  )
 
   const stop = useCallback(() => {
     const running = operation.current
-    if (!running) return
-    running.controller.abort()
-    running.flush()
-    operation.current = null
-    const value = current.current
-    publish(
-      value
-        ? {
-            ...value,
-            messages: value.messages.map((message) =>
-              message.status === 'streaming'
-                ? { ...message, status: 'stopped' }
-                : message,
-            ),
-          }
-        : null,
-    )
-    if (mounted.current) {
-      setBusy(false)
-      setStatus('已停止，可重试或继续追问。')
+    if (running) {
+      running.controller.abort()
+      running.flush()
+      operation.current = null
+      const value = current.current
+      publish(
+        value
+          ? {
+              ...value,
+              messages: value.messages.map((message) =>
+                message.status === 'streaming'
+                  ? { ...message, status: 'stopped' }
+                  : message,
+              ),
+            }
+          : null,
+      )
+      if (mounted.current) {
+        setBusy(false)
+        setStatus('已停止，可重试或继续追问。')
+      }
     }
-  }, [publish])
+    flushSave()
+  }, [publish, flushSave])
 
   useEffect(() => {
     mounted.current = true
@@ -308,6 +352,7 @@ export function useConversation() {
   function clear() {
     stop()
     publish(null)
+    flushSave()
     setError(null)
     setStatus('对话已清除，可开始新的网页总结。')
   }
