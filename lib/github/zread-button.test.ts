@@ -331,7 +331,7 @@ describe('buildZreadUrl', () => {
 function getReaderDropdown() {
   const trigger = document.querySelector<HTMLElement>(`#${ZREAD_BUTTON_ID}`)
   const dropdown = trigger?.closest('details')
-  const menu = dropdown?.querySelector<HTMLElement>('.dropdown-menu')
+  const menu = dropdown?.querySelector<HTMLElement>('[role="menu"]')
   const zreadLink = dropdown?.querySelector<HTMLAnchorElement>(
     '[data-qhelper-reader-link="zread"]',
   )
@@ -365,10 +365,9 @@ describe('syncZreadButton', () => {
     expect(trigger).not.toBeNull()
     expect(trigger?.textContent).toBe('Open in')
     expect(trigger?.tagName).toBe('SUMMARY')
-    expect(trigger?.className).toContain('d-inline-flex')
-    expect(trigger?.className).toContain('flex-items-center')
-    expect(dropdown?.className).toContain('details-overlay')
-    expect(menu?.className).toContain('dropdown-menu')
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('menu')
+    expect(dropdown?.open).toBe(false)
+    expect(menu?.querySelectorAll('[role="menuitem"]')).toHaveLength(3)
     expect(zreadLink?.href).toBe('https://zread.ai/Yeachan-Heo/oh-my-codex')
     expect(deepwikiLink?.href).toBe(
       'https://deepwiki.com/Yeachan-Heo/oh-my-codex',

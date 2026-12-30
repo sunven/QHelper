@@ -142,12 +142,108 @@ function appendZreadIcon(doc: Document, element: HTMLElement): void {
   element.append(icon);
 }
 
+function createReaderDropdownStyle(doc: Document): HTMLStyleElement {
+  const style = doc.createElement('style')
+  // GitHub no longer consistently ships its legacy dropdown utility classes.
+  style.textContent = `
+    .qhelper-reader-dropdown {
+      position: relative;
+      display: inline-block;
+      vertical-align: middle;
+      color: var(--fgColor-default, var(--color-fg-default, #1f2328));
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .qhelper-reader-dropdown > summary {
+      box-sizing: border-box;
+      display: inline-flex;
+      min-height: 28px;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 12px;
+      border: 1px solid var(--borderColor-default, var(--color-border-default, #d1d9e0));
+      border-radius: 6px;
+      background: var(--control-bgColor-rest, var(--color-btn-bg, #f6f8fa));
+      color: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 20px;
+      list-style: none;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .qhelper-reader-dropdown > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .qhelper-reader-dropdown > summary img {
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .qhelper-reader-dropdown__caret {
+      width: 0;
+      height: 0;
+      margin-left: 4px;
+      border-top: 4px solid currentColor;
+      border-right: 4px solid transparent;
+      border-left: 4px solid transparent;
+      opacity: 0.75;
+    }
+
+    .qhelper-reader-dropdown > [role="menu"] {
+      box-sizing: border-box;
+      position: absolute;
+      top: 100%;
+      right: 0;
+      z-index: 1000;
+      min-width: 144px;
+      margin-top: 4px;
+      padding: 4px;
+      border: 1px solid var(--borderColor-default, var(--color-border-default, #d1d9e0));
+      border-radius: 6px;
+      background: var(--bgColor-default, var(--color-canvas-overlay, #fff));
+      box-shadow: var(--shadow-floating-small, 0 8px 24px rgba(140, 149, 159, 0.2));
+    }
+
+    .qhelper-reader-dropdown:not([open]) > [role="menu"] {
+      display: none;
+    }
+
+    .qhelper-reader-dropdown [role="menuitem"] {
+      display: block;
+      padding: 6px 12px;
+      border-radius: 4px;
+      color: inherit;
+      font-size: 14px;
+      line-height: 20px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .qhelper-reader-dropdown > summary:hover,
+    .qhelper-reader-dropdown [role="menuitem"]:hover,
+    .qhelper-reader-dropdown [role="menuitem"]:focus-visible {
+      background: var(--control-bgColor-hover, var(--bgColor-muted, var(--color-neutral-muted, #f6f8fa)));
+    }
+
+    .qhelper-reader-dropdown > summary:focus-visible,
+    .qhelper-reader-dropdown [role="menuitem"]:focus-visible {
+      outline: 2px solid var(--focus-outlineColor, #0969da);
+      outline-offset: -2px;
+    }
+  `
+  return style
+}
+
 function createReaderMenuLink(doc: Document, href: string, label: string, linkId: string): HTMLAnchorElement {
   const anchor = doc.createElement('a');
   anchor.href = href;
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
-  anchor.className = 'dropdown-item d-flex flex-items-center gap-2';
   anchor.dataset.qhelperReaderLink = linkId;
   anchor.setAttribute('role', 'menuitem');
   anchor.textContent = label;
@@ -162,11 +258,10 @@ function createReaderDropdown(
   githubDevHref: string,
 ): HTMLDetailsElement {
   const details = doc.createElement('details');
-  details.className = 'details-reset details-overlay position-relative d-inline-block';
+  details.className = 'qhelper-reader-dropdown';
 
   const summary = doc.createElement('summary');
   summary.id = ZREAD_BUTTON_ID;
-  summary.className = 'btn-sm btn d-inline-flex flex-items-center gap-1';
   summary.setAttribute('aria-haspopup', 'menu');
   summary.setAttribute('aria-label', 'Open reader links');
 
@@ -177,15 +272,11 @@ function createReaderDropdown(
   summary.append(label);
 
   const caret = doc.createElement('span');
-  caret.className = 'dropdown-caret';
+  caret.className = 'qhelper-reader-dropdown__caret';
   caret.setAttribute('aria-hidden', 'true');
   summary.append(caret);
 
   const menu = doc.createElement('div');
-  menu.className = 'dropdown-menu dropdown-menu-sw p-1';
-  menu.style.minWidth = '144px';
-  menu.style.marginTop = '4px';
-  menu.style.zIndex = '1000';
   menu.setAttribute('role', 'menu');
   menu.append(
     createReaderMenuLink(doc, zreadHref, 'Zread', 'zread'),
@@ -193,7 +284,7 @@ function createReaderDropdown(
     createReaderMenuLink(doc, githubDevHref, 'github.dev', 'github-dev'),
   );
 
-  details.append(summary, menu);
+  details.append(summary, menu, createReaderDropdownStyle(doc));
   return details;
 }
 
