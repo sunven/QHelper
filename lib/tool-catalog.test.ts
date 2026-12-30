@@ -71,8 +71,21 @@ describe('tool-catalog', () => {
     expectToolAbsent('imagebase64')
   })
 
-  it('excludes the removed QR code tool from tools, launches and generated aliases', () => {
-    expectToolAbsent('qrcode')
+  it('exposes the QR code tool in discovery, routes and build aliases', () => {
+    expect(isOrdinaryToolId('qrcode')).toBe(true)
+    expect(getToolCatalogTool('qrcode')).toMatchObject({
+      name: '二维码',
+      path: '/tools/qrcode.html',
+      category: ToolCategory.COMMON,
+    })
+    expect(
+      getLaunchDirectory('popup-main').entries.map((entry) => entry.id),
+    ).toContain('qrcode')
+    expect(getToolIdFromPathname('/tools/qrcode.html')).toBe('qrcode')
+    expect(getToolsSpaAliases()).toContainEqual({
+      id: 'qrcode',
+      path: 'tools/qrcode.html',
+    })
   })
 
   it('excludes the removed Radix conversion tool from tools, launches and generated aliases', () => {
@@ -91,7 +104,7 @@ describe('tool-catalog', () => {
     for (const id of ['cron', 'csv2json', 'yaml', 'toml', 'jsonschema']) {
       expectToolAbsent(id)
     }
-    expect(ORDINARY_TOOL_IDS).toHaveLength(8)
+    expect(ORDINARY_TOOL_IDS).toHaveLength(9)
     expect(
       TOOL_CATEGORIES.map((category) => String(category.key)),
     ).not.toContain('encoding')
@@ -234,7 +247,7 @@ describe('tool-catalog', () => {
     ).toEqual(ORDINARY_TOOL_IDS)
 
     expect(() => createOrdinaryToolRoutes({})).toThrow(
-      'Missing tool component for "auto-refresh"',
+      'Missing tool component for "qrcode"',
     )
   })
 })
@@ -260,7 +273,9 @@ describe('tool catalog routing helpers', () => {
 
   it('detects the current tool from an SPA pathname', () => {
     expect(getToolIdFromPathname('/tools/uuid.html')).toBe('uuid')
-    expect(getToolIdFromPathname('/tools/auto-refresh.html')).toBe('auto-refresh')
+    expect(getToolIdFromPathname('/tools/auto-refresh.html')).toBe(
+      'auto-refresh',
+    )
     expect(getToolIdFromPathname('/tools/json.html')).toBeNull()
     expect(getToolIdFromPathname('/tools/json-string-panel.html')).toBeNull()
     expect(

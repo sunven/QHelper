@@ -9,6 +9,15 @@ import { ToolCategory } from './ToolMetadata'
 export const tools = [
   // ===== 常用工具 =====
   {
+    id: 'qrcode',
+    keywords: ['二维码', 'QR code', 'qrcode', '生成', '解析', '识别'],
+    name: '二维码',
+    category: ToolCategory.COMMON,
+    icon: 'QrCode',
+    description: '本地生成文字、网址二维码，或从图片解析二维码内容',
+  },
+
+  {
     id: 'auto-refresh',
     keywords: ['auto refresh', 'reload', '定时刷新'],
     name: '自动刷新',
